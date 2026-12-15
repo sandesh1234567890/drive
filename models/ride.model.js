@@ -62,6 +62,27 @@ const rideSchema = new mongoose.Schema({
         enum: ['cash', 'upi'],
         default: 'cash'
     },
+    paymentStatus: {
+        type: String,
+        enum: ['unpaid', 'pending', 'paid', 'failed', 'refunded'],
+        default: 'unpaid'
+    },
+    paidAt: {
+        type: Date
+    },
+    // --- driver earnings ledger (set when the trip completes) ---
+    commissionAmount: {
+        type: Number,
+        default: 0
+    },
+    driverNetAmount: {
+        type: Number,
+        default: 0
+    },
+    settlement: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'settlement'
+    },
     // --- trip extras: cancellation, ratings, tips, receipts ---
     acceptedAt: {
         type: Date
@@ -74,6 +95,10 @@ const rideSchema = new mongoose.Schema({
     cancellationFee: {
         type: Number,
         default: 0
+    },
+    cancellationReason: {
+        type: String,
+        default: ''
     },
     rating: {
         type: Number,
@@ -98,6 +123,14 @@ const rideSchema = new mongoose.Schema({
         type: String,
         enum: ['moto', 'auto', 'car', 'premier', 'sedan', 'xl'],
         default: 'car'
+    },
+    // --- safety: time-limited trip sharing (read-only public link) ---
+    shareToken: {
+        type: String,
+        index: { unique: true, sparse: true }
+    },
+    shareTokenExpiresAt: {
+        type: Date
     }
 });
 

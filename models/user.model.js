@@ -18,12 +18,16 @@ const userSchema = new mongoose.Schema({
     },
     email: {
         type: String,
-        required: true,
+        required: false,
         minlength: [5, 'Email must be at least 6 characters long']
+    },
+    phone: {
+        type: String,
+        index: { unique: true, sparse: true }
     },
     password: {
         type: String,
-        required: true,
+        required: false,
         select: false
     },
     socketId: {

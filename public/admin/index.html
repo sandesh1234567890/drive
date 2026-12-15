@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIO CITY Admin</title>
+<style>
+  :root { --bg:#0b0b0b; --surface:#151515; --line:#262626; --text:#f2f2f2; --muted:#9a9a9a; --green:#3ddc84; --red:#ff5a5a; --amber:#ffc247; --blue:#5aa9ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:rgba(11,11,11,.95); backdrop-filter:blur(6px); z-index:5; }
+  header h1 { font-size:16px; margin:0; letter-spacing:.5px; }
+  header .role { color:var(--muted); font-size:12px; }
+  header .spacer { flex:1; }
+  nav button { background:none; border:1px solid transparent; color:var(--muted); padding:8px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
+  nav button.active { color:#fff; border-color:var(--line); background:var(--surface); }
+  main { max-width:1080px; margin:0 auto; padding:20px; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+  .stat .k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .stat .v { font-size:26px; font-weight:800; margin-top:4px; }
+  input, select { background:#0f0f0f; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:9px 10px; font-size:13px; }
+  button.primary { background:#fff; color:#000; border:none; border-radius:8px; padding:9px 14px; font-weight:700; cursor:pointer; }
+  button.ghost { background:none; border:1px solid var(--line); color:var(--text); border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button.ok { background:var(--green); border:none; color:#06210f; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer; }
+  button.bad { background:var(--red); border:none; color:#fff; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.5px; }
+  .pill { display:inline-block; padding:2px 9px; border-radius:999px; font-size:10.5px; font-weight:700; }
+  .pill.green { background:rgba(61,220,132,.12); color:var(--green); border:1px solid rgba(61,220,132,.4); }
+  .pill.red { background:rgba(255,90,90,.12); color:var(--red); border:1px solid rgba(255,90,90,.4); }
+  .pill.blue { background:rgba(90,169,255,.12); color:var(--blue); border:1px solid rgba(90,169,255,.4); }
+  .pill.gray { background:rgba(255,255,255,.06); color:var(--muted); border:1px solid var(--line); }
+  .muted { color:var(--muted); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .error { color:var(--red); font-size:13px; margin-top:8px; }
+  .login { max-width:360px; margin:12vh auto; }
+  .login h2 { margin:0 0 14px; }
+  .login input { width:100%; margin-bottom:10px; }
+  .login button { width:100%; }
+  .docs { font-size:12px; color:var(--muted); line-height:1.5; }
+  .hidden { display:none !important; }
+  .toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#222; border:1px solid var(--line); color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+
+<header class="hidden" id="topbar">
+  <h1>VIO CITY <span class="muted">Admin</span></h1>
+  <span class="role" id="whoami"></span>
+  <span class="spacer"></span>
+  <nav>
+    <button data-tab="dashboard" class="active">Dashboard</button>
+    <button data-tab="drivers">Drivers</button>
+    <button data-tab="trips">Trips</button>
+    <button data-tab="settlements">Settlements</button>
+  </nav>
+  <button class="ghost" onclick="logout()">Sign out</button>
+</header>
+
+<main>
+  <section id="loginView" class="card login">
+    <h2>Admin sign in</h2>
+    <input id="loginEmail" type="email" placeholder="Email" autocomplete="username">
+    <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
+    <button class="primary" id="loginBtn" onclick="login()">Sign in</button>
+    <div class="error hidden" id="loginError"></div>
+  </section>
+
+  <div id="appView" class="hidden">
+    <section id="tab-dashboard">
+      <div class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0;font-size:16px">Live operations</h2>
+          <button class="ghost" onclick="loadStats()">Refresh</button>
+        </div>
+        <div class="grid" id="statsGrid" style="margin-top:14px"></div>
+      </div>
+    </section>
+
+    <section id="tab-drivers" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <h2 style="margin:0;font-size:16px">Driver documents</h2>
+          <div class="row">
+            <select id="driverFilter" onchange="loadDrivers()">
+              <option value="">All statuses</option>
+              <option value="submitted">Submitted</option>
+              <option value="under_review">Under review</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="suspended">Suspended</option>
+              <option value="draft">Draft</option>
+            </select>
+            <button class="ghost" onclick="loadDrivers()">Refresh</button>
+          </div>
+        </div>
+        <div id="driversList" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-trips" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <h2 style="margin:0;font-size:16px">Trips</h2>
+          <div class="row">
+            <select id="tripFilter" onchange="loadTrips()">
+              <option value="">All statuses</option>
+              <option value="pending">Pending</option>
+              <option value="accepted">Accepted</option>
+              <option value="ongoing">Ongoing</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+            <button class="ghost" onclick="loadTrips()">Refresh</button>
+          </div>
+        </div>
+        <div id="tripsList" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-settlements" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <h2 style="margin:0;font-size:16px">Driver settlements</h2>
+          <div class="row">
+            <select id="settlementFilter" onchange="loadSettlements()">
+              <option value="">All statuses</option>
+              <option value="accrued">Accrued</option>
+              <option value="approved">Approved</option>
+              <option value="paid">Paid</option>
+              <option value="held">Held</option>
+            </select>
+            <button class="primary" onclick="runSettlements()">Run for last 7 days</button>
+            <button class="ghost" onclick="loadSettlements()">Refresh</button>
+          </div>
+        </div>
+        <div id="settlementsList" class="muted">Loading…</div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('admin_token') || '';
+let admin = JSON.parse(localStorage.getItem('admin_user') || 'null');
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || (data.errors && data.errors[0] && data.errors[0].msg) || `Request failed (${res.status})`);
+  return data;
+}
+
+function showApp() {
+  $('loginView').classList.add('hidden');
+  $('appView').classList.remove('hidden');
+  $('topbar').classList.remove('hidden');
+  $('whoami').textContent = admin ? `${admin.name} · ${admin.role}` : '';
+  loadStats();
+}
+
+function logout() {
+  token = ''; admin = null;
+  localStorage.removeItem('admin_token');
+  localStorage.removeItem('admin_user');
+  location.reload();
+}
+
+async function login() {
+  const email = $('loginEmail').value.trim();
+  const password = $('loginPassword').value;
+  const err = $('loginError');
+  err.classList.add('hidden');
+  $('loginBtn').disabled = true;
+  try {
+    const data = await api('/admin/login', { method: 'POST', body: JSON.stringify({ email, password }) });
+    token = data.token;
+    admin = data.admin;
+    localStorage.setItem('admin_token', token);
+    localStorage.setItem('admin_user', JSON.stringify(admin));
+    showApp();
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove('hidden');
+  } finally {
+    $('loginBtn').disabled = false;
+  }
+}
+
+const statLabels = {
+  activeTrips: 'Active trips', onlineCaptains: 'Online drivers', unassigned: 'Unassigned bookings',
+  pendingReview: 'Docs pending review', completedToday: 'Completed (24h)', users: 'Riders', captains: 'Drivers',
+};
+
+async function loadStats() {
+  try {
+    const stats = await api('/admin/stats');
+    $('statsGrid').innerHTML = Object.entries(statLabels)
+      .map(([key, label]) => `<div class="stat card" style="margin:0"><div class="k">${label}</div><div class="v">${Number(stats[key] ?? 0).toLocaleString('en-IN')}</div></div>`)
+      .join('');
+  } catch (e) { toast(e.message); }
+}
+
+const statusPill = (s) => {
+  const cls = ['approved','paid','completed'].includes(s) ? 'green'
+    : ['rejected','suspended','expired','cancelled','failed'].includes(s) ? 'red'
+    : ['submitted','under_review','pending','ongoing','accepted','approved'].includes(s) ? 'blue' : 'gray';
+  return `<span class="pill ${cls}">${esc(s || 'draft')}</span>`;
+};
+
+async function loadDrivers() {
+  const box = $('driversList');
+  box.textContent = 'Loading…';
+  try {
+    const filter = $('driverFilter').value;
+    const data = await api('/admin/captains' + (filter ? `?approvalStatus=${filter}` : ''));
+    if (!data.captains.length) { box.innerHTML = '<div class="muted">No drivers found.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>Driver</th><th>Vehicle</th><th>Status</th><th>Documents</th><th>Action</th></tr></thead><tbody>` +
+      data.captains.map(c => {
+        const docs = (c.documents || []).map(d => {
+          const thumb = (d.fileUrl || '').startsWith('data:image')
+            ? `<img src="${esc(d.fileUrl)}" style="max-width:64px;max-height:46px;border-radius:6px;border:1px solid #262626;vertical-align:middle;margin-right:6px">`
+            : '';
+          return `<div style="margin-bottom:6px">${thumb}${esc(d.kind)}: ${esc(d.number || 'no number')} ${d.expiry ? '· exp ' + new Date(d.expiry).toLocaleDateString() : ''} ${statusPill(d.status)}</div>`;
+        }).join('') || '<span class="muted">None submitted</span>';
+        const action = ['submitted','under_review','rejected'].includes(c.approvalStatus)
+          ? `<div class="row"><button class="ok" onclick="reviewCaptain('${c._id}','approve')">Approve</button>
+             <button class="bad" onclick="reviewCaptain('${c._id}','reject')">Reject</button></div>`
+          : '<span class="muted">—</span>';
+        return `<tr>
+          <td><strong>${esc((c.fullname && c.fullname.firstname) || '')} ${esc((c.fullname && c.fullname.lastname) || '')}</strong><br>
+              <span class="muted">${esc(c.email || '')}</span><br><span class="muted">${esc(c.phone || 'no phone')}</span></td>
+          <td>${esc(c.vehicle ? `${c.vehicle.color} ${c.vehicle.vehicleType}` : '')}<br><span class="muted">${esc(c.vehicle ? c.vehicle.plate : '')}</span></td>
+          <td>${statusPill(c.approvalStatus)}${c.rejectionReason ? `<div class="muted" style="margin-top:4px">${esc(c.rejectionReason)}</div>` : ''}</td>
+          <td class="docs">${docs}</td>
+          <td>${action}</td>
+        </tr>`;
+      }).join('') + '</tbody></table>';
+  } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+
+async function reviewCaptain(id, decision) {
+  let reason = '';
+  if (decision === 'reject') {
+    reason = prompt('Reason for rejection (required):') || '';
+    if (!reason.trim()) return;
+  }
+  try {
+    await api(`/admin/captains/${id}/review`, { method: 'POST', body: JSON.stringify({ decision, reason }) });
+    toast(decision === 'approve' ? 'Driver approved' : 'Driver rejected');
+    loadDrivers();
+    loadStats();
+  } catch (e) { toast(e.message); }
+}
+
+async function loadTrips() {
+  const box = $('tripsList');
+  box.textContent = 'Loading…';
+  try {
+    const filter = $('tripFilter').value;
+    const data = await api('/admin/trips' + (filter ? `?status=${filter}` : ''));
+    if (!data.trips.length) { box.innerHTML = '<div class="muted">No trips found.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>Trip</th><th>Rider</th><th>Captain</th><th>Fare</th><th>Status</th></tr></thead><tbody>` +
+      data.trips.map(t => `<tr>
+        <td>${esc(t.pickup)} → ${esc(t.destination)}<br><span class="muted">${new Date(t.createdAt).toLocaleString()}</span></td>
+        <td>${esc((t.user && t.user.fullname && t.user.fullname.firstname) || '')}<br><span class="muted">${esc(t.user ? t.user.email || '' : '')}</span></td>
+        <td>${esc((t.captain && t.captain.fullname && t.captain.fullname.firstname) || 'unassigned')}<br><span class="muted">${esc(t.captain && t.captain.vehicle ? t.captain.vehicle.plate : '')}</span></td>
+        <td>${inr(t.fare)}</td>
+        <td>${statusPill(t.status)}</td>
+      </tr>`).join('') + '</tbody></table>';
+  } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+
+async function runSettlements() {
+  try {
+    const data = await api('/admin/settlements/run', { method: 'POST', body: JSON.stringify({}) });
+    toast(data.message || `${data.created} statement(s) created`);
+    loadSettlements();
+  } catch (e) { toast(e.message); }
+}
+
+async function loadSettlements() {
+  const box = $('settlementsList');
+  box.textContent = 'Loading…';
+  try {
+    const filter = $('settlementFilter').value;
+    const data = await api('/admin/settlements' + (filter ? `?status=${filter}` : ''));
+    if (!data.settlements.length) { box.innerHTML = '<div class="muted">No settlements yet. Run settlements for the last 7 days.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>Driver</th><th>Period</th><th>Gross</th><th>Commission</th><th>Net</th><th>Status</th><th>Action</th></tr></thead><tbody>` +
+      data.settlements.map(s => {
+        const name = s.captain ? `${(s.captain.fullname && s.captain.fullname.firstname) || ''} ${(s.captain.fullname && s.captain.fullname.lastname) || ''}` : '';
+        const action = ['accrued','held'].includes(s.status)
+          ? `<button class="ok" onclick="approveSettlement('${s._id}')">Approve</button>`
+          : ['approved','payable'].includes(s.status)
+            ? `<button class="primary" onclick="paySettlement('${s._id}')">Mark paid</button>`
+            : s.payoutRef ? `<span class="muted">${esc(s.payoutRef)}</span>` : '<span class="muted">—</span>';
+        return `<tr>
+          <td>${esc(name)}<br><span class="muted">${esc(s.captain && s.captain.phone ? s.captain.phone : '')}</span></td>
+          <td><span class="muted">${new Date(s.periodStart).toLocaleDateString()} – ${new Date(s.periodEnd).toLocaleDateString()}</span></td>
+          <td>${inr(s.grossTotal)}</td>
+          <td>${inr(s.commissionTotal)}</td>
+          <td><strong>${inr(s.netTotal)}</strong></td>
+          <td>${statusPill(s.status)}</td>
+          <td>${action}</td>
+        </tr>`;
+      }).join('') + '</tbody></table>';
+  } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+
+async function approveSettlement(id) {
+  try {
+    await api(`/admin/settlements/${id}/approve`, { method: 'POST', body: JSON.stringify({}) });
+    toast('Settlement approved');
+    loadSettlements();
+  } catch (e) { toast(e.message); }
+}
+
+async function paySettlement(id) {
+  const payoutRef = prompt('Payout reference (bank UTR / transaction id):') || '';
+  if (!payoutRef.trim()) return;
+  try {
+    await api(`/admin/settlements/${id}/pay`, { method: 'POST', body: JSON.stringify({ payoutRef }) });
+    toast('Settlement marked paid');
+    loadSettlements();
+  } catch (e) { toast(e.message); }
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['dashboard','drivers','trips','settlements'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  if (tab === 'drivers') loadDrivers();
+  if (tab === 'trips') loadTrips();
+  if (tab === 'settlements') loadSettlements();
+  if (tab === 'dashboard') loadStats();
+}
+
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+$('loginPassword').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+
+if (token && admin) showApp();
+</script>
+</body>
+</html>

@@ -45,16 +45,47 @@ router.get('/captain-history',
     rideController.getCaptainHistory
 )
 
+// --- Online payments (server-verified) ---
+router.get('/payment/config',
+    rideController.getPaymentConfig
+)
+
+router.post('/:rideId/payment/order',
+    authMiddleware.authUser,
+    rideController.createPaymentOrder
+)
+
+router.post('/:rideId/payment/verify',
+    authMiddleware.authUser,
+    body('razorpay_order_id').isString().notEmpty().withMessage('Missing order id'),
+    body('razorpay_payment_id').isString().notEmpty().withMessage('Missing payment id'),
+    body('razorpay_signature').isString().notEmpty().withMessage('Missing signature'),
+    rideController.verifyPayment
+)
+
 // Trip detail / receipt — either side can fetch its own ride
 router.get('/:rideId',
     authMiddleware.authEither,
     rideController.getRideDetail
 )
 
+// --- Safety: trip sharing ---
+// Public read-only share page (no auth, minimal data).
+router.get('/share/:token',
+    rideController.getSharedRide
+)
+
+// Rider creates a time-limited share link for their active trip.
+router.post('/:rideId/share',
+    authMiddleware.authUser,
+    rideController.createShareToken
+)
+
 // Cancel a ride — fee rules applied server-side
 router.post('/cancel',
     authMiddleware.authEither,
     body('rideId').isMongoId().withMessage('Invalid ride id'),
+    body('reason').optional().isString().isLength({ max: 200 }).withMessage('Reason is too long'),
     rideController.cancelRide
 )
 

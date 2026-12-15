@@ -2,6 +2,7 @@ const userModel = require('../models/user.model');
 const jwt = require('jsonwebtoken');
 const blacklistTokenModel = require('../models/blacklistToken.model');
 const captainModel = require('../models/captain.model');
+const adminModel = require('../models/admin.model');
 
 
 module.exports.authUser = async (req, res, next) => {
@@ -78,3 +79,30 @@ module.exports.authEither = async (req, res, next) => {
         return res.status(401).json({ message: 'Unauthorized' });
     }
 }
+
+// Admin panel access. The token carries the admin role; the account is
+// re-checked on every request so a deactivated admin loses access at once.
+module.exports.authAdmin = async (req, res, next) => {
+    const token = req.cookies.token || req.headers.authorization?.split(' ')[1];
+    if (!token) return res.status(401).json({ message: 'Unauthorized' });
+
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (!decoded.admin) return res.status(403).json({ message: 'Admin access required' });
+        const admin = await adminModel.findById(decoded._id);
+        if (!admin || !admin.active) return res.status(401).json({ message: 'Unauthorized' });
+        req.admin = admin;
+        return next();
+    } catch (error) {
+        return res.status(401).json({ message: 'Unauthorized' });
+    }
+};
+
+// Restrict a route to specific admin roles, e.g. adminRoles('finance', 'super_admin').
+module.exports.adminRoles = (...roles) => (req, res, next) => {
+    if (!req.admin) return res.status(401).json({ message: 'Unauthorized' });
+    if (!roles.includes(req.admin.role)) {
+        return res.status(403).json({ message: 'Your role cannot perform this action' });
+    }
+    return next();
+};

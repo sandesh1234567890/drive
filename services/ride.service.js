@@ -211,14 +211,24 @@ module.exports.endRide = async ({ rideId, captain }) => {
     const latestUser = await userModel.findById(ride.user._id);
     ride.user = latestUser;
 
+    // Driver earnings ledger: platform commission is taken from the fare.
+    const commissionPercent = Math.min(100, Math.max(0, Number(process.env.COMMISSION_PERCENT ?? 15)));
+    const gross = Number(ride.fare) || 0;
+    const commissionAmount = Math.round(gross * commissionPercent) / 100;
+    const driverNetAmount = Math.round((gross - commissionAmount) * 100) / 100;
+
     await rideModel.findOneAndUpdate({
         _id: rideId
     }, {
-        status: 'completed'
+        status: 'completed',
+        commissionAmount,
+        driverNetAmount
     });
 
     // Reflect the new state so the caller gets the right status.
     ride.status = 'completed';
+    ride.commissionAmount = commissionAmount;
+    ride.driverNetAmount = driverNetAmount;
     return ride;
 };
 
@@ -239,7 +249,7 @@ function cancellationFeeFor(ride, cancelledAt = new Date()) {
     return Math.round(Math.min(CANCEL_MAX_FEE, (ride.fare || 0) * 0.5));
 }
 
-module.exports.cancelRide = async ({ rideId, user, by = 'user' }) => {
+module.exports.cancelRide = async ({ rideId, user, by = 'user', reason = '' }) => {
     if (!rideId) throw new Error('Ride id is required');
 
     const query = by === 'captain'
@@ -252,21 +262,28 @@ module.exports.cancelRide = async ({ rideId, user, by = 'user' }) => {
     if (ride.status === 'completed') throw new Error('Ride already completed');
     if (ride.status === 'cancelled') throw new Error('Ride already cancelled');
     if (ride.status === 'ongoing') {
-        const err = new Error('Ride already started — cancellation not allowed');
+        const err = new Error('Ride already started - cancellation not allowed');
         err.code = 'RIDE_STARTED';
         throw err;
     }
 
     const fee = cancellationFeeFor(ride);
+    const cancellationReason = String(reason || '').trim().slice(0, 200);
 
     await rideModel.updateOne(
         { _id: rideId },
-        { status: 'cancelled', cancelledBy: by, cancellationFee: fee }
+        {
+            status: 'cancelled',
+            cancelledBy: by,
+            cancellationFee: fee,
+            ...(cancellationReason ? { cancellationReason } : {})
+        }
     );
 
     ride.status = 'cancelled';
     ride.cancelledBy = by;
     ride.cancellationFee = fee;
+    ride.cancellationReason = cancellationReason;
     return ride;
 };
 

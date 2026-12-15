@@ -18,9 +18,14 @@ const captainSchema = new mongoose.Schema({
         type: String,
         required: true,
         unique: true,
+        sparse: true,
         lowercase: true,
         match: [/\S+@\S+\.\S+/, 'Please enter a valid email'],
         minlength: [6, 'Email must be at least 6 characters long']
+    },
+    phone: {
+        type: String,
+        index: { unique: true, sparse: true }
     },
     password: {
         type: String,
@@ -34,6 +39,36 @@ const captainSchema = new mongoose.Schema({
         enum: ['active', 'inactive'],
         default: 'active'
     },
+    // --- onboarding / document verification ---
+    approvalStatus: {
+        type: String,
+        enum: ['draft', 'submitted', 'under_review', 'approved', 'rejected', 'suspended', 'expired'],
+        default: 'draft'
+    },
+    rejectionReason: {
+        type: String,
+        default: ''
+    },
+    documents: [{
+        kind: {
+            type: String,
+            enum: ['licence', 'insurance', 'permit', 'puc', 'rc', 'aadhaar', 'selfie'],
+            required: true
+        },
+        number: { type: String, default: '' },
+        expiry: { type: Date },
+        fileUrl: { type: String, default: '' },
+        status: {
+            type: String,
+            enum: ['submitted', 'approved', 'rejected'],
+            default: 'submitted'
+        },
+        reason: { type: String, default: '' },
+        reviewedAt: { type: Date },
+        reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'admin' }
+    }],
+    reviewedAt: { type: Date },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'admin' },
     isOnline: {
         type: Boolean,
         default: false

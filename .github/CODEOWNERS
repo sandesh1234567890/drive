@@ -1,0 +1,16 @@
+# Who must approve changes in this repo.
+# Teams are GitHub teams in the organization (see viocity-community/TEAM.md).
+
+*                        @backend-team
+
+/controllers/            @backend-team
+/services/               @backend-team
+/models/                 @backend-team
+/routes/                 @backend-team
+
+# Admin panel and money/safety surfaces need a lead too
+/public/admin/           @backend-team @leads
+/controllers/settlement.controller.js  @backend-team @leads
+/services/payment.service.js           @backend-team @leads
+/controllers/ride.controller.js        @backend-team @leads
+/controllers/otp.controller.js         @backend-team @leads

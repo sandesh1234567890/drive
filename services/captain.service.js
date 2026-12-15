@@ -1,7 +1,7 @@
 const captainModel = require('../models/captain.model');
 
 
-module.exports.createCaptain = async ({ firstname, lastname, email, password, color, plate, capacity, vehicleType }) => {
+module.exports.createCaptain = async ({ firstname, lastname, email, phone, password, color, plate, capacity, vehicleType }) => {
     if (!firstname || !email || !password || !color || !plate || !capacity || !vehicleType) {
         throw new Error('Please fill in all fields');
     }
@@ -12,6 +12,7 @@ module.exports.createCaptain = async ({ firstname, lastname, email, password, co
                 lastname
             },
             email,
+            ...(phone ? { phone } : {}),
             password,
             vehicle: {
                 color,

@@ -2,7 +2,24 @@ const express = require('express');
 const router = express.Router();
 const { body } = require('express-validator');
 const captainController = require('../controllers/captain.controller');
+const otpController = require('../controllers/otp.controller');
+const documentsController = require('../controllers/documents.controller');
+const settlementController = require('../controllers/settlement.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
+
+// --- Phone OTP sign in (existing captains, see PRODUCTION_PLAN.md phase 1) ---
+router.post('/otp/request', [
+    body('phone').isString().isLength({ min: 10 }).withMessage('Enter your mobile number')
+], (req, res) => {
+    otpController.requestCaptainOtp(req, res);
+});
+
+router.post('/otp/verify', [
+    body('phone').isString().isLength({ min: 10 }).withMessage('Enter your mobile number'),
+    body('otp').isLength({ min: 6, max: 6 }).withMessage('Enter the 6-digit code')
+], (req, res) => {
+    otpController.verifyCaptainOtp(req, res);
+});
 
 router.post('/register', [
     body('email').isEmail().withMessage('Please enter a valid email'),
@@ -37,6 +54,13 @@ router.get('/logout', authMiddleware.authCaptain, (req, res) => {
 router.post('/online', authMiddleware.authCaptain, (req, res) => {
     captainController.setOnline(req, res);
 });
+
+// --- Onboarding documents (see PRODUCTION_PLAN.md phase 3) ---
+router.get('/documents', authMiddleware.authCaptain, documentsController.getMyDocuments);
+router.post('/documents', authMiddleware.authCaptain, documentsController.submitDocuments);
+
+// --- Earnings statements (phase 5) ---
+router.get('/settlements', authMiddleware.authCaptain, settlementController.getCaptainSettlements);
 
 router.get('/', (req, res) => {
     res.send('Hello World');

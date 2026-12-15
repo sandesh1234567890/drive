@@ -10,7 +10,7 @@ module.exports.registerCaptain = async (req, res, next) => {
         return res.status(400).json({ errors: errors.array() });
     }
     try {
-        const { fullname, email, password, vehicle } = req.body;
+        const { fullname, email, phone, password, vehicle } = req.body;
 
         const isCaptainAlreadyExist = await captainModel.findOne({ email });
         if (isCaptainAlreadyExist) {
@@ -19,7 +19,7 @@ module.exports.registerCaptain = async (req, res, next) => {
 
         const hashedPassword = await captainModel.hashPassword(password);
 
-        const captain = await captainSerivce.createCaptain({ firstname: fullname.firstname, lastname: fullname.lastname, email, password: hashedPassword, color: vehicle.color, plate: vehicle.plate, capacity: vehicle.capacity, vehicleType: vehicle.vehicleType });
+        const captain = await captainSerivce.createCaptain({ firstname: fullname.firstname, lastname: fullname.lastname, email, phone, password: hashedPassword, color: vehicle.color, plate: vehicle.plate, capacity: vehicle.capacity, vehicleType: vehicle.vehicleType });
         const token = captain.generateAuthToken();
         return res.status(201).json({ token });
     } catch (error) {
@@ -73,12 +73,23 @@ module.exports.logoutCaptain = async (req, res, next) => {
 module.exports.setOnline = async (req, res, next) => {
     try {
         const { online } = req.body;
-        const captain = await captainModel.findByIdAndUpdate(
-            req.captain._id,
-            { isOnline: online === true },
-            { new: true }
-        );
+        const captain = await captainModel.findById(req.captain._id);
         if (!captain) return res.status(404).json({ message: 'Captain not found' });
+
+        // Only approved drivers can go online. "draft" is allowed so the
+        // existing fleet keeps working until it submits documents.
+        const blocked = ['submitted', 'under_review', 'rejected', 'suspended', 'expired'];
+        if (online === true && blocked.includes(captain.approvalStatus)) {
+            return res.status(403).json({
+                message: captain.approvalStatus === 'rejected'
+                    ? `Documents rejected: ${captain.rejectionReason || 'check the Documents screen'}`
+                    : 'Your documents are under review. You cannot go online yet.',
+                approvalStatus: captain.approvalStatus
+            });
+        }
+
+        captain.isOnline = online === true;
+        await captain.save();
         return res.status(200).json({ message: online === true ? 'You are online' : 'You are offline', isOnline: captain.isOnline });
     } catch (error) {
         return res.status(500).json({ error: error.message });
