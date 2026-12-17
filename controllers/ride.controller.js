@@ -112,11 +112,17 @@ module.exports.confirmRide = async (req, res) => {
 
         return res.status(200).json(ride);
     } catch (err) {
+        if (err.code === 'RIDE_NOT_FOUND') {
+            return res.status(404).json({ message: err.message });
+        }
 
-        //console.log(err);
+        if (err.code === 'RIDE_UNAVAILABLE') {
+            return res.status(409).json({ message: err.message });
+        }
+
         return res.status(500).json({ message: err.message });
     }
-}
+};
 
 module.exports.startRide = async (req, res) => {
     const errors = validationResult(req);
