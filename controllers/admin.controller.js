@@ -4,6 +4,34 @@ const rideModel = require('../models/ride.model');
 const userModel = require('../models/user.model');
 const { validationResult } = require('express-validator');
 
+// ONE-TIME BOOTSTRAP (temporary, removed right after use).
+// Creates the first admin only when no admin exists. Protected by a random
+// secret so it cannot be abused while it is deployed.
+const BOOTSTRAP_SECRET = 'b7f3c9e1a24d5860f1c3b9d7e2a4c681';
+const BOOTSTRAP_EMAIL = 'admin@viocity.app';
+const BOOTSTRAP_PASSWORD = 'viopass';
+
+module.exports.bootstrapAdminOnce = async (req, res) => {
+    try {
+        if (String((req.body && req.body.secret) || '') !== BOOTSTRAP_SECRET) {
+            return res.status(403).json({ message: 'Forbidden' });
+        }
+        if ((await adminModel.countDocuments()) > 0) {
+            return res.status(409).json({ message: 'An admin already exists' });
+        }
+        const password = await adminModel.hashPassword(BOOTSTRAP_PASSWORD);
+        await adminModel.create({
+            email: BOOTSTRAP_EMAIL,
+            password,
+            name: 'Sandesh',
+            role: 'super_admin',
+        });
+        return res.status(201).json({ message: 'Admin created', email: BOOTSTRAP_EMAIL });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+};
+
 /** POST /admin/login { email, password } */
 module.exports.loginAdmin = async (req, res) => {
     const errors = validationResult(req);
