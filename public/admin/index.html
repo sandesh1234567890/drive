@@ -146,12 +146,43 @@
   </div>
 </main>
 
+<div id="docModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:60;align-items:center;justify-content:center;padding:16px">
+  <div class="card" style="max-width:860px;width:100%;max-height:92vh;display:flex;flex-direction:column;margin:0">
+    <div class="row" style="justify-content:space-between;margin-bottom:12px">
+      <strong id="docTitle">Document</strong>
+      <button class="ghost" onclick="closeDoc()">Close</button>
+    </div>
+    <div id="docBody" style="overflow:auto;flex:1;min-height:200px"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
 const API = '';
 let token = localStorage.getItem('admin_token') || '';
 let admin = JSON.parse(localStorage.getItem('admin_user') || 'null');
+
+const docsById = {};
+
+function viewDoc(id, i) {
+  const d = (docsById[id] || [])[i];
+  if (!d) return;
+  $('docTitle').textContent = `${d.kind} · ${d.status}${d.number ? ' · ' + d.number : ''}`;
+  const url = d.fileUrl || '';
+  if (url.startsWith('data:image')) {
+    $('docBody').innerHTML = `<img src="${esc(url)}" alt="document" style="max-width:100%;border-radius:10px">`;
+  } else if (url.startsWith('data:application/pdf')) {
+    $('docBody').innerHTML = `<object data="${esc(url)}" type="application/pdf" style="width:100%;height:65vh"><p class="muted">PDF preview not supported by this browser.</p></object>`;
+  } else if (url) {
+    $('docBody').innerHTML = `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`;
+  } else {
+    $('docBody').innerHTML = '<span class="muted">No file uploaded.</span>';
+  }
+  $('docModal').style.display = 'flex';
+}
+
+function closeDoc() { $('docModal').style.display = 'none'; }
 
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -251,11 +282,18 @@ async function loadDrivers() {
     if (!data.captains.length) { box.innerHTML = '<div class="muted">No drivers found.</div>'; return; }
     box.innerHTML = `<table><thead><tr><th>Driver</th><th>Vehicle</th><th>Status</th><th>Documents</th><th>Action</th></tr></thead><tbody>` +
       data.captains.map(c => {
-        const docs = (c.documents || []).map(d => {
-          const thumb = (d.fileUrl || '').startsWith('data:image')
+        docsById[c._id] = c.documents || [];
+        const docs = (c.documents || []).map((d, i) => {
+          const isImg = (d.fileUrl || '').startsWith('data:image');
+          const isPdf = (d.fileUrl || '').startsWith('data:application/pdf');
+          const thumb = isImg
             ? `<img src="${esc(d.fileUrl)}" style="max-width:64px;max-height:46px;border-radius:6px;border:1px solid #262626;vertical-align:middle;margin-right:6px">`
             : '';
-          return `<div style="margin-bottom:6px">${thumb}${esc(d.kind)}: ${esc(d.number || 'no number')} ${d.expiry ? '· exp ' + new Date(d.expiry).toLocaleDateString() : ''} ${statusPill(d.status)}</div>`;
+          const fileTag = isPdf ? '<span class="pill gray">PDF</span>' : (d.fileUrl ? '' : '<span class="muted">no file</span>');
+          const view = d.fileUrl
+            ? ` <button class="ghost" style="padding:2px 8px" onclick="viewDoc('${c._id}', ${i})">View</button>`
+            : '';
+          return `<div style="margin-bottom:6px">${thumb}${esc(d.kind)}: ${esc(d.number || 'no number')} ${d.expiry ? '· exp ' + new Date(d.expiry).toLocaleDateString() : ''} ${statusPill(d.status)} ${fileTag}${view}</div>`;
         }).join('') || '<span class="muted">None submitted</span>';
         const action = ['submitted','under_review','rejected'].includes(c.approvalStatus)
           ? `<div class="row"><button class="ok" onclick="reviewCaptain('${c._id}','approve')">Approve</button>

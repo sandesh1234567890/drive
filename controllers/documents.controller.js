@@ -15,6 +15,15 @@ function normalizeFileUrl(raw) {
         }
         return { ok: true, value };
     }
+    if (value.startsWith('data:application/pdf')) {
+        if (!/^data:application\/pdf;base64,[A-Za-z0-9+/=]+$/.test(value)) {
+            return { ok: false, message: 'Invalid PDF upload' };
+        }
+        if (value.length > 6_000_000) {
+            return { ok: false, message: 'PDF is too large (max about 4 MB)' };
+        }
+        return { ok: true, value };
+    }
     return { ok: true, value: value.slice(0, 500) };
 }
 
