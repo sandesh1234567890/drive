@@ -61,6 +61,19 @@ module.exports.getCaptainProfile = async (req, res, next) => {
     return res.status(200).json({ captain: req.captain });
 }
 
+module.exports.deleteCaptainAccount = async (req, res) => {
+    try {
+        const captain = await captainModel.findById(req.captain._id);
+        if (!captain) return res.status(404).json({ message: 'Captain not found' });
+        // Trips, settlements and payment records stay for accounting history.
+        await captainModel.deleteOne({ _id: captain._id });
+        res.clearCookie('token');
+        return res.status(200).json({ message: 'Account deleted' });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+};
+
 module.exports.logoutCaptain = async (req, res, next) => {
     const token = req.cookies.token || req.headers.authorization?.split(' ')[1];
     const blackToken = await blacklistTokenModel.create({ token });

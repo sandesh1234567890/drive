@@ -51,6 +51,11 @@ router.get('/logout', authMiddleware.authCaptain, (req, res) => {
     captainController.logoutCaptain(req, res);
 });
 
+// Account deletion (keeps trip/settlement history, removes the account)
+router.delete('/me', authMiddleware.authCaptain, (req, res) => {
+    captainController.deleteCaptainAccount(req, res);
+});
+
 router.post('/online', authMiddleware.authCaptain, (req, res) => {
     captainController.setOnline(req, res);
 });

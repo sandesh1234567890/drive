@@ -61,6 +61,20 @@ module.exports.getUserProfile = async (req, res, next) => {
     res.status(200).json({ user: req.user });
 }
 
+module.exports.deleteAccount = async (req, res) => {
+    try {
+        const user = await userModel.findById(req.user._id);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+        // Trip and payment records stay for receipts and settlement history;
+        // only the account itself is removed.
+        await userModel.deleteOne({ _id: user._id });
+        res.clearCookie('token');
+        return res.status(200).json({ message: 'Account deleted' });
+    } catch (error) {
+        return res.status(500).json({ error: error.message });
+    }
+};
+
 module.exports.logoutUser = async (req, res, next) => {
     const token = req.cookies.token || req.headers.authorization?.split(' ')[1];
     const blackToken = await blacklistTokenModel.create({ token: token });

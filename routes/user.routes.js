@@ -43,6 +43,11 @@ router.get('/logout', authMiddleware.authUser, (req, res) => {
     userController.logoutUser(req, res);
 });
 
+// Account deletion (keeps trip/payment history, removes the account)
+router.delete('/me', authMiddleware.authUser, (req, res) => {
+    userController.deleteAccount(req, res);
+});
+
 router.get('/', (req, res) => {
     res.send('Hello World');
 });
