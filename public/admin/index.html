@@ -67,6 +67,8 @@
     <input id="loginEmail" type="email" placeholder="Email" autocomplete="username">
     <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
     <button class="primary" id="loginBtn" onclick="login()">Sign in</button>
+    <button class="ghost" style="width:100%;margin-top:10px" onclick="demoLogin()">Use demo login</button>
+    <p class="muted" style="font-size:11px;margin-top:10px;text-align:center">Demo: admin@viocity.app / viopass</p>
     <div class="error hidden" id="loginError"></div>
   </section>
 
@@ -190,6 +192,12 @@ function logout() {
   localStorage.removeItem('admin_token');
   localStorage.removeItem('admin_user');
   location.reload();
+}
+
+function demoLogin() {
+  $('loginEmail').value = 'admin@viocity.app';
+  $('loginPassword').value = 'viopass';
+  login();
 }
 
 async function login() {

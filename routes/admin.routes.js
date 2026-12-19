@@ -5,9 +5,6 @@ const adminController = require('../controllers/admin.controller');
 const settlementController = require('../controllers/settlement.controller');
 const authMiddleware = require('../middlewares/auth.middleware');
 
-// ONE-TIME bootstrap (temporary): see bootstrapAdminOnce in the controller.
-router.post('/bootstrap-once', adminController.bootstrapAdminOnce);
-
 router.post('/login', [
     body('email').isEmail().withMessage('Please enter a valid email'),
     body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters long'),
