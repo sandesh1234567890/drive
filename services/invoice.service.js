@@ -141,6 +141,11 @@ function buildRideInvoice(ride, { forCaptain = false } = {}) {
 
     const html = `<!doctype html>
 <html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(APP_NAME)} invoice ${esc(invoiceNumber)}</title>
+</head>
 <body style="margin:0;padding:0;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f6;padding:24px 12px;">
     <tr><td align="center">
