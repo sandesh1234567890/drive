@@ -24,6 +24,23 @@ router.post(
 
 router.get('/trips', authMiddleware.authAdmin, adminController.listTrips);
 
+// --- fares / commission (Rates tab) ---
+// Everyone can read; only super admins can change money-related settings.
+router.get('/pricing', authMiddleware.authAdmin, adminController.getPricing);
+router.get('/pricing/history', authMiddleware.authAdmin, adminController.getPricingHistory);
+router.put(
+    '/pricing',
+    authMiddleware.authAdmin,
+    authMiddleware.adminRoles('super_admin'),
+    adminController.updatePricing
+);
+router.post(
+    '/pricing/reset',
+    authMiddleware.authAdmin,
+    authMiddleware.adminRoles('super_admin'),
+    adminController.resetPricing
+);
+
 // --- settlements (finance / super admin) ---
 router.post(
     '/settlements/run',

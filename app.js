@@ -35,5 +35,7 @@ app.use('/rides', rideRoutes);
 app.use('/admin', adminRoutes);
 // Admin web panel (static, no build step): open /admin/ in a browser.
 app.use('/admin', express.static(path.join(__dirname, 'public', 'admin')));
+// Invoice previews saved when SMTP is not configured (see services/mail.service.js)
+app.use('/invoices', express.static(path.join(__dirname, 'public', 'invoices')));
 
 module.exports = app;

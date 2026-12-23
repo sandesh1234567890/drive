@@ -2,6 +2,7 @@ const adminModel = require('../models/admin.model');
 const captainModel = require('../models/captain.model');
 const rideModel = require('../models/ride.model');
 const userModel = require('../models/user.model');
+const pricingService = require('../services/pricing.service');
 const { validationResult } = require('express-validator');
 
 /** POST /admin/login { email, password } */
@@ -156,5 +157,50 @@ module.exports.listTrips = async (req, res) => {
         return res.status(200).json({ trips, total, page, limit });
     } catch (error) {
         return res.status(500).json({ error: error.message });
+    }
+};
+
+// --- Fares / commission (admin panel → Rates) ----------------
+
+/** GET /admin/pricing */
+module.exports.getPricing = async (req, res) => {
+    try {
+        const pricing = await pricingService.getPricing({ fresh: true });
+        return res.status(200).json(pricing);
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+/**
+ * PUT /admin/pricing { rates?, surge?, commissionPercent? }
+ * Partial update - only the fields sent are changed.
+ */
+module.exports.updatePricing = async (req, res) => {
+    try {
+        const pricing = await pricingService.updatePricing(req.body || {}, req.admin);
+        return res.status(200).json({ message: 'Rates updated', ...pricing });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+/** POST /admin/pricing/reset */
+module.exports.resetPricing = async (req, res) => {
+    try {
+        const pricing = await pricingService.resetPricing(req.admin);
+        return res.status(200).json({ message: 'Rates reset to defaults', ...pricing });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+/** GET /admin/pricing/history - who changed which rate and when. */
+module.exports.getPricingHistory = async (req, res) => {
+    try {
+        const entries = await pricingService.listAudit(req.query.limit);
+        return res.status(200).json({ entries });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
     }
 };

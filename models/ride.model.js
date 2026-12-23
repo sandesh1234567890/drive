@@ -131,6 +131,13 @@ const rideSchema = new mongoose.Schema({
     },
     shareTokenExpiresAt: {
         type: Date
+    },
+    // --- invoice delivery audit ---
+    invoiceSentAt: {
+        type: Date
+    },
+    invoiceSentTo: {
+        type: String
     }
 });
 

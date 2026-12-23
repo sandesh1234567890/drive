@@ -45,6 +45,11 @@ router.get('/captain-history',
     rideController.getCaptainHistory
 )
 
+// Public pricing (admin-managed rates) - must stay above GET /:rideId
+router.get('/pricing',
+    rideController.getPricing
+)
+
 // --- Online payments (server-verified) ---
 router.get('/payment/config',
     rideController.getPaymentConfig
@@ -61,6 +66,13 @@ router.post('/:rideId/payment/verify',
     body('razorpay_payment_id').isString().notEmpty().withMessage('Missing payment id'),
     body('razorpay_signature').isString().notEmpty().withMessage('Missing signature'),
     rideController.verifyPayment
+)
+
+// Trip invoice by email (rider or captain version)
+router.post('/invoice',
+    authMiddleware.authEither,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    rideController.sendInvoice
 )
 
 // Trip detail / receipt — either side can fetch its own ride

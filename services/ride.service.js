@@ -1,5 +1,6 @@
 const rideModel = require("../models/ride.model");
 const mapService = require("../services/maps.service");
+const pricingService = require("../services/pricing.service");
 const crypto = require('crypto');
 const userModel = require("../models/user.model"); // Add this line to import the user model
 
@@ -12,28 +13,24 @@ function getOtp(num) {
 }
 
 // Upfront fare — Uber pricing model:
-//   fare = (baseFare + bookingFee + distanceRate × km + timeRate × minutes), floored at minimumFare
-// Product line matches Uber India: moto / auto / go(car) / premier
-const RATES = {
-    moto:    { baseFare: 20, bookingFee: 1.5, distanceRate: 8,  timeRate: 1.5, minimumFare: 25 },
-    auto:    { baseFare: 30, bookingFee: 1.5, distanceRate: 10, timeRate: 2.0, minimumFare: 32 },
-    car:     { baseFare: 50, bookingFee: 2.0, distanceRate: 14, timeRate: 3.0, minimumFare: 55 },
-    sedan:   { baseFare: 65, bookingFee: 2.0, distanceRate: 17, timeRate: 3.5, minimumFare: 70 },
-    xl:      { baseFare: 90, bookingFee: 2.5, distanceRate: 24, timeRate: 4.5, minimumFare: 95 },
-    premier: { baseFare: 75, bookingFee: 2.0, distanceRate: 22, timeRate: 4.0, minimumFare: 80 },
-};
+//   fare = (baseFare + bookingFee + distanceRate × km + timeRate × minutes) × surge,
+//   floored at minimumFare.
+// Product line matches Uber India: moto / auto / go(car) / premier.
+// Rates are managed from the admin panel and stored in the pricing collection;
+// pricing.service.js holds the fallback defaults.
 
-const fareFor = (r, km, minutes) => {
+const fareFor = (r, km, minutes, surge = 1) => {
     const subtotal = r.baseFare + r.bookingFee + r.distanceRate * km + r.timeRate * minutes;
-    return Math.round(Math.max(r.minimumFare, subtotal));
+    return Math.round(Math.max(r.minimumFare, subtotal * surge));
 };
 
 const ALL_KEYS = ['moto', 'auto', 'car', 'sedan', 'xl', 'premier'];
 
 // Fares from known route metrics (the app's OSRM result).
-const getFareFromKm = (km, minutes) => {
+const getFareFromKm = async (km, minutes) => {
+    const { rates, surge } = await pricingService.getPricing();
     const out = {};
-    for (const k of ALL_KEYS) out[k] = fareFor(RATES[k], km, minutes);
+    for (const k of ALL_KEYS) out[k] = fareFor(rates[k] || rates.car, km, minutes, surge);
     return out;
 };
 
@@ -90,7 +87,7 @@ module.exports.createRide = async ({ user, pickup, destination, vehicle, pickupL
         const km = Number(distanceKm);
         const mins = Number(durationMin);
         if (Number.isFinite(km) && km > 0 && Number.isFinite(mins) && mins > 0) {
-            fares = getFareFromKm(km, mins);
+            fares = await getFareFromKm(km, mins);
         } else {
             try {
                 fares = await getFare(pickup, destination);
@@ -212,7 +209,9 @@ module.exports.endRide = async ({ rideId, captain }) => {
     ride.user = latestUser;
 
     // Driver earnings ledger: platform commission is taken from the fare.
-    const commissionPercent = Math.min(100, Math.max(0, Number(process.env.COMMISSION_PERCENT ?? 15)));
+    // The percentage is admin-managed (pricing collection), env is the fallback.
+    const pricing = await pricingService.getPricing();
+    const commissionPercent = Math.min(100, Math.max(0, Number(pricing.commissionPercent ?? process.env.COMMISSION_PERCENT ?? 15)));
     const gross = Number(ride.fare) || 0;
     const commissionAmount = Math.round(gross * commissionPercent) / 100;
     const driverNetAmount = Math.round((gross - commissionAmount) * 100) / 100;

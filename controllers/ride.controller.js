@@ -5,6 +5,9 @@ const { sendMessageToSocketId } = require('../socket');
 const rideModel = require('../models/ride.model');
 const notificationController = require('../controllers/notification.controller');
 const paymentService = require('../services/payment.service');
+const pricingService = require('../services/pricing.service');
+const { buildRideInvoice } = require('../services/invoice.service');
+const mailService = require('../services/mail.service');
 const crypto = require('crypto');
 
 module.exports.createRide = async (req, res) => {
@@ -92,6 +95,17 @@ module.exports.getFare = async (req, res) => {
     try {
         const fare = await rideService.getFare(pickup, destination);
         return res.status(200).json(fare);
+    } catch (err) {
+        return res.status(500).json({ message: err.message });
+    }
+}
+
+// Public: the app uses these (admin-managed) rates for its upfront estimate
+// so the quote matches the fare the server stores at booking.
+module.exports.getPricing = async (req, res) => {
+    try {
+        const { rates, surge } = await pricingService.getPricing();
+        return res.status(200).json({ rates, surge, currency: 'INR' });
     } catch (err) {
         return res.status(500).json({ message: err.message });
     }
@@ -218,6 +232,56 @@ module.exports.getRideDetail = async (req, res) => {
         if (!['pending', 'accepted'].includes(payload.status)) delete payload.otp;
 
         return res.status(200).json(payload);
+    } catch (err) {
+        return res.status(500).json({ message: err.message });
+    }
+};
+
+// --- Invoice by email ---------------------------------------
+module.exports.sendInvoice = async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+
+    try {
+        const ride = await rideModel.findById(req.body.rideId)
+            .populate('captain', 'fullname email vehicle')
+            .populate('user', 'fullname email');
+        if (!ride) return res.status(404).json({ message: 'Ride not found' });
+
+        const isRider = req.user && String(ride.user?._id || ride.user) === String(req.user._id);
+        const isCaptain = req.captain && String(ride.captain?._id || ride.captain) === String(req.captain._id);
+        if (!isRider && !isCaptain) return res.status(403).json({ message: 'Not authorized for this ride' });
+
+        if (!['completed', 'cancelled'].includes(ride.status)) {
+            return res.status(400).json({ message: 'The invoice is available once the trip ends' });
+        }
+
+        const forCaptain = Boolean(req.captain);
+        const account = forCaptain ? ride.captain : ride.user;
+        // Always the account's own address - never an arbitrary recipient,
+        // so the endpoint cannot be abused as a mail relay.
+        const to = String((account && account.email) || '').trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(to)) {
+            return res.status(400).json({ message: 'No email address on file for this account' });
+        }
+
+        const invoice = buildRideInvoice(ride, { forCaptain });
+
+        let result;
+        try {
+            result = await mailService.sendMail({ to, subject: invoice.subject, html: invoice.html, text: invoice.text });
+        } catch (mailErr) {
+            return res.status(502).json({ message: 'The mail provider rejected the invoice. Try again later.', error: mailErr.message });
+        }
+
+        await rideModel.updateOne({ _id: ride._id }, { invoiceSentAt: new Date(), invoiceSentTo: to });
+
+        return res.status(200).json({
+            message: result.delivered ? 'Invoice emailed' : 'SMTP is not configured - invoice saved for preview',
+            invoiceNumber: invoice.invoiceNumber,
+            to,
+            ...result
+        });
     } catch (err) {
         return res.status(500).json({ message: err.message });
     }

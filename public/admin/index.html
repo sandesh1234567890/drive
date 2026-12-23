@@ -57,6 +57,7 @@
     <button data-tab="drivers">Drivers</button>
     <button data-tab="trips">Trips</button>
     <button data-tab="settlements">Settlements</button>
+    <button data-tab="rates">Rates</button>
   </nav>
   <button class="ghost" onclick="logout()">Sign out</button>
 </header>
@@ -141,6 +142,27 @@
           </div>
         </div>
         <div id="settlementsList" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-rates" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <h2 style="margin:0;font-size:16px">Fares &amp; commission</h2>
+          <div class="row">
+            <button class="ghost" onclick="loadPricing()">Refresh</button>
+            <button class="primary" onclick="savePricing()">Save rates</button>
+            <button class="bad" onclick="resetPricing()">Reset</button>
+          </div>
+        </div>
+        <div class="row" style="margin-bottom:12px">
+          <label class="muted">Surge × <input id="surgeInput" type="number" step="0.1" min="1" max="10" style="width:90px"></label>
+          <label class="muted">Commission % <input id="commissionInput" type="number" step="0.5" min="0" max="100" style="width:110px"></label>
+        </div>
+        <div id="ratesList" class="muted">Loading…</div>
+        <h3 style="font-size:13px;margin:18px 0 8px">Recent changes</h3>
+        <div id="ratesHistory" class="muted">Loading…</div>
+        <p class="docs" style="margin-top:10px">Applies to new bookings and the in-app fare estimate. Only super admins can save.</p>
       </div>
     </section>
   </div>
@@ -397,12 +419,95 @@ async function paySettlement(id) {
   } catch (e) { toast(e.message); }
 }
 
+// --- Rates (fares / surge / commission) ---
+const RATE_VEHICLES = ['moto', 'auto', 'car', 'sedan', 'xl', 'premier'];
+const RATE_FIELDS = [['baseFare', 'Base fare'], ['bookingFee', 'Booking fee'], ['distanceRate', '₹/km'], ['timeRate', '₹/min'], ['minimumFare', 'Min fare']];
+let pricingLoaded = false;
+
+async function loadPricing() {
+  const box = $('ratesList');
+  box.textContent = 'Loading…';
+  try {
+    const data = await api('/admin/pricing');
+    pricingLoaded = true;
+    $('surgeInput').value = data.surge;
+    $('commissionInput').value = data.commissionPercent;
+    box.innerHTML = `<table><thead><tr><th>Vehicle</th>${RATE_FIELDS.map(f => `<th>${f[1]}</th>`).join('')}</tr></thead><tbody>` +
+      RATE_VEHICLES.map(v => `<tr><td><strong>${v.toUpperCase()}</strong></td>` +
+        RATE_FIELDS.map(([k]) => `<td><input type="number" step="0.5" min="0" style="width:86px" id="rate-${v}-${k}" value="${esc((data.rates[v] || {})[k] ?? 0)}"></td>`).join('') +
+        '</tr>').join('') + '</tbody></table>';
+    loadPricingHistory();
+  } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+
+function pricingDiff(before, after) {
+  const out = [];
+  if (!before || !after) return out;
+  if (before.surge !== after.surge) out.push(`surge: ${before.surge} → ${after.surge}`);
+  if (before.commissionPercent !== after.commissionPercent) out.push(`commission: ${before.commissionPercent}% → ${after.commissionPercent}%`);
+  for (const v of RATE_VEHICLES) {
+    for (const [k] of RATE_FIELDS) {
+      const b = ((before.rates || {})[v] || {})[k];
+      const a = ((after.rates || {})[v] || {})[k];
+      if (b !== a) out.push(`${v}.${k}: ${b} → ${a}`);
+    }
+  }
+  return out;
+}
+
+async function loadPricingHistory() {
+  const box = $('ratesHistory');
+  try {
+    const data = await api('/admin/pricing/history?limit=15');
+    if (!data.entries.length) { box.innerHTML = '<div class="muted">No changes yet.</div>'; return; }
+    box.innerHTML = `<table><thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Changes</th></tr></thead><tbody>` +
+      data.entries.map(e => {
+        const changes = e.action === 'reset'
+          ? '<span class="muted">reset to defaults</span>'
+          : (pricingDiff(e.before, e.after).map(x => `<div>${esc(x)}</div>`).join('') || '<span class="muted">no value changed</span>');
+        return `<tr>
+          <td class="muted">${new Date(e.createdAt).toLocaleString()}</td>
+          <td>${esc(e.adminEmail || 'admin')}</td>
+          <td>${statusPill(e.action)}</td>
+          <td>${changes}</td>
+        </tr>`;
+      }).join('') + '</tbody></table>';
+  } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+}
+
+async function savePricing() {
+  if (!pricingLoaded) return;
+  const rates = {};
+  for (const v of RATE_VEHICLES) {
+    rates[v] = {};
+    for (const [k] of RATE_FIELDS) rates[v][k] = Number($(`rate-${v}-${k}`).value);
+  }
+  try {
+    await api('/admin/pricing', {
+      method: 'PUT',
+      body: JSON.stringify({ rates, surge: Number($('surgeInput').value), commissionPercent: Number($('commissionInput').value) }),
+    });
+    toast('Rates saved');
+    loadPricing();
+  } catch (e) { toast(e.message); }
+}
+
+async function resetPricing() {
+  if (!confirm('Reset all rates, surge and commission to the built-in defaults?')) return;
+  try {
+    await api('/admin/pricing/reset', { method: 'POST', body: JSON.stringify({}) });
+    toast('Rates reset');
+    loadPricing();
+  } catch (e) { toast(e.message); }
+}
+
 function switchTab(tab) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  ['dashboard','drivers','trips','settlements'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
+  ['dashboard','drivers','trips','settlements','rates'].forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
   if (tab === 'drivers') loadDrivers();
   if (tab === 'trips') loadTrips();
   if (tab === 'settlements') loadSettlements();
+  if (tab === 'rates') loadPricing();
   if (tab === 'dashboard') loadStats();
 }
 
