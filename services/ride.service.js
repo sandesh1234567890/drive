@@ -120,32 +120,37 @@ module.exports.confirmRide = async ({ rideId, captain }) => {
         throw new Error('Ride id is required');
     }
 
-    await rideModel.findOneAndUpdate({
-        _id: rideId
-    }, {
-        status: 'accepted',
-        captain: captain._id,
-        acceptedAt: new Date()
-    });
-
-    const ride = await rideModel.findOne({
-        _id: rideId
-    }).populate('user').populate('captain').select('+otp');
-    //console.log("Ride id of new ride is ", rideId);
+    const ride = await rideModel.findOneAndUpdate(
+        {
+            _id: rideId,
+            status: 'pending'
+        },
+        {
+            status: 'accepted',
+            captain: captain._id,
+            acceptedAt: new Date()
+        },
+        {
+            new: true
+        }
+    ).populate('user').populate('captain').select('+otp');
 
     if (!ride) {
-        throw new Error('Ride not found');
+        const existingRide = await rideModel.findById(rideId);
+
+        if (!existingRide) {
+            const error = new Error('Ride not found');
+            error.code = 'RIDE_NOT_FOUND';
+            throw error;
+        }
+
+        const error = new Error('Ride is no longer available');
+        error.code = 'RIDE_UNAVAILABLE';
+        throw error;
     }
 
-    ride.status = 'accepted';
-    ride.acceptedAt = ride.acceptedAt || new Date();
-
-    // Fetch the latest user data
     const latestUser = await userModel.findById(ride.user._id);
     ride.user = latestUser;
-
-    // Emit the ride-confirmed event to the user
-    // sendMessageToSocketId(ride.user.socketId, 'ride-confirmed', ride);
 
     return ride;
 };
